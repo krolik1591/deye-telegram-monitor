@@ -6,6 +6,8 @@ import aiohttp
 
 from utils._time import tz_now
 
+log = logging.getLogger("yasno")
+
 
 class YasnoClient:
     def __init__(
@@ -42,12 +44,17 @@ class YasnoClient:
                     self._data = await resp.json()
                     self._last_fetch_time = now
 
-        except Exception:
-            logging.exception("Yasno fetch error")
-
+        except Exception as e:
             if self._data is None:
+                log.error(
+                    f"Yasno fetch: {type(e).__name__}: {e}",
+                    exc_info=True,
+                )
                 raise
 
+            # We still have cached data — downgrade to WARNING without a
+            # traceback, this is expected during transient Yasno outages.
+            log.warning(f"Yasno fetch: {type(e).__name__}: {e} — using cache")
             return self._data
 
         return self._data

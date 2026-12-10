@@ -7,6 +7,8 @@ from bot_ import bot_
 from db import mongodb
 from settings.dotenv_config import dotenv_config
 
+log = logging.getLogger("msg")
+
 
 class MessageService:
     def __init__(self):
@@ -24,7 +26,7 @@ class MessageService:
         try:
             await self.bot.send_message(chat_id=channel_id, text=message)
         except Exception as e:
-            logging.error(f"Can't send message to channel {channel_id}: {e}")
+            log.error(f"Channel {channel_id}: send failed ({type(e).__name__}: {e})")
 
     async def send_msgs(self, user_ids: list[int], message: str):
         for user_id in user_ids:
@@ -32,7 +34,7 @@ class MessageService:
                 await self.bot.send_message(chat_id=user_id, text=message)
                 await sleep(1)
             except Exception as e:
-                logging.error(f"Can't send message to {user_id}: {e}")
+                log.error(f"User {user_id}: send failed ({type(e).__name__}: {e})")
 
     async def send_new_schedule(self, channel_id: int, message: str):
         try:
@@ -50,7 +52,7 @@ class MessageService:
 
         except Exception as e:
             err = f"Can't send schedule to channel {channel_id}: {e}"
-            logging.error(err)
+            log.error(f"Channel {channel_id}: send schedule failed ({type(e).__name__}: {e})")
             await self.to_devs(err)
 
     async def update_schedule(self, channel_id: int, message: str):
@@ -66,11 +68,13 @@ class MessageService:
                 message_id=msg_id,
             )
 
-        except exceptions.TelegramBadRequest as e:
-            logging.info(f"Can't edit channel {channel_id} msg: text the same. {e}")
+        except exceptions.TelegramBadRequest:
+            # Telegram raises this when the edit would produce identical text —
+            # routine no-op, not worth INFO on every yasno poll.
+            log.debug(f"Channel {channel_id}: schedule unchanged")
         except Exception as e:
             err = f"Can't update schedule in channel {channel_id}: {e}"
-            logging.error(err)
+            log.error(f"Channel {channel_id}: update schedule failed ({type(e).__name__}: {e})")
             await self.to_devs(err)
 
 

@@ -17,6 +17,7 @@ from menus.reply_menu import BTN_MENU, build_main_reply_kb
 from menus.settings_menu import SettingsState, build_settings_menu
 from services.master_service import MasterService
 
+log = logging.getLogger("bot")
 router = Router()
 
 
@@ -169,7 +170,10 @@ async def receive_channel_id(message: Message, state: FSMContext):
     try:
         await message.bot.delete_message(chat_id=channel_id, message_id=probe.message_id)
     except Exception as e:
-        logging.info(f"Can't delete probe message in {channel_id}: {e}")
+        log.debug(
+            f"Channel {channel_id}: can't delete probe message "
+            f"({type(e).__name__}: {e})"
+        )
 
     await mongodb.set_channel_id(personal.device_sn, channel_id)
     await state.clear()

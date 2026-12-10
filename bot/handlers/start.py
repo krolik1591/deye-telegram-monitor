@@ -8,6 +8,7 @@ from db import mongodb
 from menus.reply_menu import build_main_reply_kb
 from settings.electric_members import electric_members
 
+log = logging.getLogger("bot")
 router = Router()
 
 INVITE_PREFIX = "invite_"
@@ -34,7 +35,7 @@ async def command_start(message: Message, command: CommandObject):
             disable_notification=True,
         )
     except Exception as e:
-        logging.info(f"Can't pin welcome: {e}")
+        log.debug(f"Welcome pin user_id={message.from_user.id}: {type(e).__name__}: {e}")
 
 
 async def _handle_invite(message: Message, token: str) -> None:

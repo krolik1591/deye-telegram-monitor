@@ -13,6 +13,13 @@ from types_.types import DeyeData
 REQUEST_INTERVAL = 30
 LATEST_ITEMS_THRESHOLD = 60 * 60
 
+# Logging-only thresholds (never used for control flow): bump a poll from
+# DEBUG to INFO when the sign of battery_power flips or it jumps by this many
+# watts vs. the last logged value.
+_BP_JUMP_WATTS = 500
+
+log = logging.getLogger("ecoflow")
+
 
 class DeyeDeviceRuntime:
     def __init__(
@@ -30,20 +37,45 @@ class DeyeDeviceRuntime:
 
         self.alerts: list[Alerts] = personal.alerts
 
+        # Logging-only state: last battery_power we actually surfaced at INFO,
+        # so routine polls stay at DEBUG and only real changes bubble up.
+        self._last_logged_bp: int | None = None
+        self._fetch_failing: bool = False
+
     async def run(self):
-        logging.info(f"Starting runtime for device {self.personal.device_sn}")
+        log.info(f"EcoFlow runtime started (device_sn={self.personal.device_sn}, {self.personal.email})")
 
         while True:
             try:
                 item = await self.get_item()
-                logging.info(f"For personal: {self.personal.email}. BatteryPower: {item.battery_power}")
+                self._log_battery_power(item.battery_power)
                 await self._watch_svitlo(item)
                 await self._watch_power(item)
 
             except Exception as e:
-                logging.exception(f"[{self.personal.device_sn}] watcher error: {e}")
+                log.error(
+                    f"EcoFlow watcher {self.personal.device_sn}: {type(e).__name__}: {e}",
+                    exc_info=True,
+                )
 
             await asyncio.sleep(REQUEST_INTERVAL)
+
+    def _log_battery_power(self, bp: int) -> None:
+        prev = self._last_logged_bp
+
+        if prev is None:
+            log.info(f"{self.personal.email}: battery power {bp} W")
+            self._last_logged_bp = bp
+            return
+
+        sign_flipped = (prev >= 0) != (bp >= 0)
+        big_jump = abs(bp - prev) >= _BP_JUMP_WATTS
+
+        if sign_flipped or big_jump:
+            log.info(f"{self.personal.email}: battery power {bp} W (was {prev})")
+            self._last_logged_bp = bp
+        else:
+            log.debug(f"{self.personal.email}: battery power {bp} W")
 
     async def get_item(self) -> DeyeItem:
         now = time.time()
@@ -75,9 +107,23 @@ class DeyeDeviceRuntime:
             self._cached_deye_data = data_list
             self._latest_update = now
 
+            if self._fetch_failing:
+                log.info(f"EcoFlow {self.personal.device_sn}: cloud connection restored")
+                self._fetch_failing = False
+
         except Exception as e:
             if self._cached_deye_data:
-                logging.error(f"[{self.personal.device_sn}] Error fetching data, using cache")
+                if not self._fetch_failing:
+                    log.warning(
+                        f"EcoFlow {self.personal.device_sn}: fetch failed, "
+                        f"using cache ({type(e).__name__}: {e})"
+                    )
+                    self._fetch_failing = True
+                else:
+                    log.debug(
+                        f"EcoFlow {self.personal.device_sn}: still failing, using cache "
+                        f"({type(e).__name__}: {e})"
+                    )
                 return self._cached_deye_data
 
             raise e
@@ -177,7 +223,7 @@ class DeyeDeviceRuntime:
                 changed = True
 
         if changed:
-            logging.info("Updating device alerts")
+            log.debug(f"Updating device alerts (SOC={soc})")
             await mongodb.update_device_alerts(
                 device_sn=self.personal.device_sn,
                 alerts=self.alerts,

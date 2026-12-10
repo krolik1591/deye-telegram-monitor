@@ -9,6 +9,8 @@ from services.msg_service import create_message_service
 from types_ import types as t
 from types_.mixin_types import NewScheduleEvent, ScheduleYasno, UpdateScheduleEvent
 
+log = logging.getLogger("yasno")
+
 
 class Yasno:
     POLL_INTERVAL = 120
@@ -19,7 +21,7 @@ class Yasno:
         self.msg = create_message_service()
 
     async def start(self):
-        logging.info("Starting yasno watcher...")
+        log.info("Yasno watcher started")
         while True:
             try:
                 groups = await self._collect_groups()
@@ -28,11 +30,14 @@ class Yasno:
                         await self._tick_group(group)
                     except Exception as e:
                         text = f"Yasno watcher error (group {group}): {e}"
-                        logging.error(text)
+                        log.error(
+                            f"Yasno watcher group {group}: "
+                            f"{type(e).__name__}: {e}"
+                        )
                         await self.msg.to_devs(text)
             except Exception as e:
                 text = f"Yasno watcher error: {e}"
-                logging.error(text)
+                log.error(f"Yasno watcher: {type(e).__name__}: {e}", exc_info=True)
                 await self.msg.to_devs(text)
 
             await sleep(self.POLL_INTERVAL)
@@ -48,7 +53,10 @@ class Yasno:
         try:
             await self._tick_group(group)
         except Exception as e:
-            logging.warning(f"Yasno prime_group({group}) failed: {e}")
+            log.warning(
+                f"Yasno prime_group group {group}: "
+                f"{type(e).__name__}: {e}"
+            )
 
     async def _tick_group(self, group: str) -> None:
         raw_yasno = await self.yasno.get_group(group)

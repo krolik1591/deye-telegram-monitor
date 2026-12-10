@@ -10,6 +10,7 @@ from menus.main_menu import main_menu
 from menus.reply_menu import BTN_STATUS
 from services.master_service import MasterService
 
+log = logging.getLogger("bot")
 router = Router()
 
 
@@ -28,7 +29,7 @@ async def refresh_status(call: CallbackQuery, master_service: MasterService):
     text, kb = await main_menu(master_service, personal, yasno)
 
     if _normalize(call.message.text) == _normalize(text):
-        logging.info("No refresh! Texts the same")
+        log.debug(f"Refresh user_id={call.from_user.id}: text unchanged")
         await call.answer("✅ Це актуальна інфа", show_alert=True)
         return
 

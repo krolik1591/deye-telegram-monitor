@@ -6,6 +6,8 @@ from aiogram.types import CallbackQuery, Message
 
 from settings.electric_members import electric_members
 
+log = logging.getLogger("bot")
+
 
 class SkipGuestsMiddleware(BaseMiddleware):
     async def __call__(
@@ -18,7 +20,7 @@ class SkipGuestsMiddleware(BaseMiddleware):
 
         if user_id not in electric_members.available_members:
             if not _is_invite_bypass(event):
-                logging.info(f"Skip guest user_id={user_id}")
+                log.debug(f"Skip guest user_id={user_id}")
                 return
 
         result = await handler(event, data)

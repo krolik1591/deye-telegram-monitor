@@ -9,6 +9,8 @@ from types_.mixin_types import BasicDeyePersonal
 
 load_dotenv()
 
+log = logging.getLogger("config")
+
 
 class DotEnvConfig:
     def __init__(self):
@@ -45,8 +47,8 @@ class DotEnvConfig:
         }
         missing = [k for k, v in required.items() if not v]
         if missing:
-            logging.info(
-                f"DotEnvConfig: Deye bootstrap unavailable, missing env: {', '.join(missing)}"
+            log.info(
+                f"Deye bootstrap unavailable, missing env: {', '.join(missing)}"
             )
             return None
 
@@ -62,7 +64,7 @@ class DotEnvConfig:
                 battery_capacity_kwh=int(required["BATTERY_CAPACITY_KWH"]),
             )
         except (TypeError, ValueError) as e:
-            logging.warning(f"DotEnvConfig: can't parse Deye bootstrap env: {e}")
+            log.warning(f"Deye bootstrap: can't parse env ({type(e).__name__}: {e})")
             return None
 
     @staticmethod
@@ -71,7 +73,7 @@ class DotEnvConfig:
             return raw
         hashed = _sha256(raw)
         _persist_env("PASSWORD", hashed)
-        logging.info("DotEnvConfig: PASSWORD was plaintext — hashed and persisted to .env")
+        log.info("PASSWORD was plaintext — hashed and persisted to .env")
         return hashed
 
 

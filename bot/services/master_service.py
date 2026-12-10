@@ -10,6 +10,8 @@ from services.plugs_service import PlugsService
 from services.texts.templates_service import TemplatesService
 from services.yasno import Yasno
 
+log = logging.getLogger("bot")
+
 
 class MasterService:
     def __init__(self):
@@ -34,7 +36,7 @@ class MasterService:
     async def run(self):
         deye_personals = await mongodb.get_all_deye_personals()
         for personal in deye_personals:
-            logging.info(f"Ensure device with personal: {personal.email}")
+            log.info(f"Activating device for {personal.email} (device_sn={personal.device_sn})")
             await self.deye_manager.ensure_device(personal)
 
 

@@ -6,6 +6,8 @@ from tapo import ApiClient, PlugEnergyMonitoringHandler
 from settings.dotenv_config import dotenv_config
 from types_.mixin_types import Plug
 
+log = logging.getLogger("tapo")
+
 
 class PlugClient:
     def __init__(self):
@@ -16,7 +18,7 @@ class PlugClient:
         if ip in self._devices:
             return self._devices[ip]
 
-        logging.info(f"[TAPO] Creating new device session for {ip}")
+        log.debug(f"Creating new device session for {ip}")
         try:
             device = await asyncio.wait_for(
                 self.client.p110(ip),
@@ -26,7 +28,9 @@ class PlugClient:
             return device
 
         except asyncio.TimeoutError:
-            logging.error(f"[TAPO] Timeout creating device session for {ip}")
+            # The watcher in plugs_service.py dedups repeat failures and logs
+            # context (nickname, cumulative fail count). Keep this one quiet.
+            log.debug(f"Timeout creating device session for {ip}")
             raise
         except Exception:
             raise

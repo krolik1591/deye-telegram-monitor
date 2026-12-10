@@ -1,6 +1,9 @@
 import asyncio
 import logging
-import sys
+
+from settings.logging_config import setup_logging
+
+setup_logging()
 
 from aiogram import Bot, Dispatcher, types
 
@@ -13,14 +16,14 @@ from services.master_service import create_master_service
 from settings.electric_members import electric_members
 from utils.check_internet_connection import check_internet_connection
 
+log = logging.getLogger("bot")
+
 
 async def main() -> None:
-    logging.basicConfig()
-    logging.getLogger().setLevel(logging.INFO)
-    logging.info("Starting bot..")
+    log.info("Starting bot")
 
     if not await check_internet_connection():
-        logging.info("Internet connection is down.")
+        log.error("No internet connection, exiting")
         exit(1)
 
     master_service = create_master_service()
@@ -64,5 +67,4 @@ async def set_bot_commands(bot: Bot):
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, stream=sys.stdout)
     asyncio.run(main())

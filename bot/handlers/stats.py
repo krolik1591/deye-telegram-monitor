@@ -14,6 +14,7 @@ from services.image.main import (
     get_stats_previous_month,
 )
 
+log = logging.getLogger("bot")
 router = Router()
 
 
@@ -140,7 +141,7 @@ async def _render_and_send(message: Message, personal, build_coro, caption: str)
         await message.answer(_friendly_stats_error(str(e)))
         return
     except Exception as e:
-        logging.exception("stats render failed")
+        log.exception(f"Stats render failed: {type(e).__name__}: {e}")
         await message.answer(
             "❌ Не вдалось побудувати статистику.\n"
             f"<code>{e}</code>"
@@ -164,7 +165,7 @@ async def _send_stats_image(message: Message, personal, img_buffer, caption: str
         photo_file = BufferedInputFile(img_buffer.getvalue(), filename="stats.png")
         msg = await message.answer_photo(photo=photo_file, caption=caption)
     except Exception as e:
-        logging.exception("stats image send failed")
+        log.exception(f"Stats image send failed: {type(e).__name__}: {e}")
         await message.answer(
             "❌ Не вдалось відправити зображення.\n"
             f"<code>{e}</code>"
@@ -176,4 +177,4 @@ async def _send_stats_image(message: Message, personal, img_buffer, caption: str
         try:
             await message.answer(text, reply_markup=kb)
         except Exception as e:
-            logging.warning(f"Can't send forward menu: {e}")
+            log.warning(f"Forward menu: {type(e).__name__}: {e}")

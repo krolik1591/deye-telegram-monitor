@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections import defaultdict
 from datetime import datetime, timedelta
 from io import BytesIO
@@ -6,6 +7,8 @@ from pathlib import Path
 from typing import List, Dict
 
 from PIL import Image, ImageDraw
+
+log = logging.getLogger("stats")
 
 from types_.mixin_types import SvitloItem
 from .const_ import (
@@ -537,13 +540,14 @@ def _save_pic(img, filename: str = "stats.png"):
 # ======================
 
 def _print_event_logs(grouped: Dict[str, List[SvitloItem]]):
+    if not log.isEnabledFor(logging.DEBUG):
+        return
     for date_str, events in grouped.items():
-        print(f"\nDate: {date_str}. Events: {len(events)}")
+        log.debug(f"Date {date_str}: events {len(events)}")
         for event in events:
             event_time = datetime.fromtimestamp(event.timestamp).strftime('%H:%M')
-
             status = "on" if event.svitlo else "off"
-            print(f"  [{event_time}]: {status}")
+            log.debug(f"  [{event_time}]: {status}")
 
 
 async def generate_visual_stats(events: List[SvitloItem], start_date, end_date):
