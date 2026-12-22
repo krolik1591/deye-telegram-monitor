@@ -1,4 +1,5 @@
 import hashlib
+import json
 import logging
 from typing import Dict, Any
 
@@ -13,23 +14,6 @@ log = logging.getLogger("deye")
 
 class DeyeAuthError(Exception):
     pass
-
-
-def _token_fingerprint(token: str | None) -> str:
-    """Short, non-reversible fingerprint of a bearer token for log correlation.
-
-    Lets us tell at a glance whether a refresh produced a *different* token or
-    the server handed us back the same one, without leaking the token itself.
-    """
-    if not token:
-        return "none"
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:8]
-
-
-def _looks_like_sha256_hex(s: str) -> bool:
-    if not s or len(s) != 64:
-        return False
-    return all(c in "0123456789abcdef" for c in s.lower())
 
 
 class DeyeClient:
@@ -52,13 +36,11 @@ class DeyeClient:
 
         if self._is_token_invalid(data):
             log.warning(
-                f"Device {self.deye_personal.device_sn}: /device/history rejected access token "
-                f"(fp={_token_fingerprint(self.deye_personal.access_token)}, "
-                f"msg={data.get('msg')!r}, code={data.get('code')!r}, "
-                f"success={data.get('success')!r}) — refreshing tokens"
+                f"{self.deye_personal.email}: auth token rejected "
+                f"(code={data.get('code')!r})"
             )
             await self._refresh_and_store_tokens()
-            raise DeyeAuthError("Access token refreshed. Retry request.")
+            raise DeyeAuthError("access token refreshed")
 
         return data
 
@@ -70,17 +52,10 @@ class DeyeClient:
     async def _get_access_tokens(self) -> Dict[str, str]:
         url = f"{self.TOKEN_URL}?appId={self.deye_personal.app_id}"
 
-        # Deye expects the password as a lowercase SHA-256 hex digest.
-        # dotenv_config.py auto-hashes on first boot, so this should always be
-        # true — but if someone seeded the DB directly with a plaintext
-        # password, the token endpoint will happily return tokens that are
-        # then rejected by /device/history. Warn so we spot that case.
         if not _looks_like_sha256_hex(self.deye_personal.password):
             log.warning(
-                f"Device {self.deye_personal.device_sn}: password for "
-                f"{self.deye_personal.email} does not look like lowercase SHA-256 hex "
-                f"(len={len(self.deye_personal.password or '')}). "
-                f"Deye auth may accept it but device endpoints will reject the tokens."
+                f"{self.deye_personal.email}: password not SHA-256 hex "
+                f"(len={len(self.deye_personal.password or '')})"
             )
 
         payload = {
@@ -97,23 +72,14 @@ class DeyeClient:
         refresh = data.get("refreshToken")
 
         if not access or not refresh:
-            # Log everything except the tokens themselves so we can see what
-            # Deye actually complained about (e.g. "invalid appId", "password
-            # not match"). The raw KeyError that follows still fires — we're
-            # only adding context, not swallowing anything.
-            diag = {k: v for k, v in data.items() if k not in ("accessToken", "refreshToken")}
             log.error(
-                f"Device {self.deye_personal.device_sn}: /account/token did not return tokens "
-                f"for {self.deye_personal.email} "
-                f"(app_id={self.deye_personal.app_id}, response={diag})"
+                f"{self.deye_personal.email}: /account/token rejected "
+                f"(code={data.get('code')!r}, error={_extract_error(data.get('msg'))!r})"
             )
         else:
             log.info(
-                f"Device {self.deye_personal.device_sn}: /account/token issued new tokens "
-                f"for {self.deye_personal.email} "
-                f"(access_fp={_token_fingerprint(access)}, "
-                f"refresh_fp={_token_fingerprint(refresh)}, "
-                f"code={data.get('code')!r}, msg={data.get('msg')!r})"
+                f"{self.deye_personal.email}: token refreshed "
+                f"(fp={_token_fingerprint(access)})"
             )
 
         return {
@@ -135,18 +101,12 @@ class DeyeClient:
         )
 
         new_fp = _token_fingerprint(tokens["access_token"])
-        if old_fp == new_fp and old_fp != "none":
-            # Same token handed back by the auth endpoint — strong signal that
-            # the refresh is a no-op and the credentials themselves are the
-            # problem, not an expired token.
+        if new_fp == "none":
+            log.warning(f"{self.deye_personal.email}: stored access_token is None after refresh")
+        elif old_fp == new_fp:
             log.warning(
-                f"Device {self.deye_personal.device_sn}: refresh returned the SAME access token "
-                f"(fp={new_fp}) — credentials / appId / appSecret likely wrong"
-            )
-        else:
-            log.info(
-                f"Device {self.deye_personal.device_sn}: access token rotated "
-                f"(old_fp={old_fp} → new_fp={new_fp})"
+                f"{self.deye_personal.email}: refresh returned same token (fp={new_fp}) — "
+                f"credentials likely wrong"
             )
 
     def _auth_header(self) -> Dict[str, str]:
@@ -194,3 +154,38 @@ class DeyeClientManager:
 
     async def close(self):
         await self._session.close()
+
+
+def _token_fingerprint(token: str | None) -> str:
+    """Short, non-reversible fingerprint of a bearer token for log correlation.
+
+    Lets us tell at a glance whether a refresh produced a *different* token or
+    the server handed us back the same one, without leaking the token itself.
+    """
+    if not token:
+        return "none"
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:8]
+
+
+def _looks_like_sha256_hex(s: str) -> bool:
+    if not s or len(s) != 64:
+        return False
+    return all(c in "0123456789abcdef" for c in s.lower())
+
+
+def _extract_error(msg: Any) -> str:
+    """Pull the human-readable reason out of Deye's `msg` field.
+
+    Deye returns `msg` as a JSON-encoded string like
+    `{"error": "Incorrect password", "error_description": "", ...}`.
+    If it isn't JSON (or doesn't have an `error` key), fall back to the raw
+    text, truncated. We don't categorise — the caller just logs it verbatim.
+    """
+    raw = str(msg or "")
+    try:
+        parsed = json.loads(raw)
+    except (ValueError, TypeError):
+        return raw[:120]
+    if isinstance(parsed, dict):
+        return str(parsed.get("error") or parsed.get("error_description") or raw)[:120]
+    return raw[:120]
