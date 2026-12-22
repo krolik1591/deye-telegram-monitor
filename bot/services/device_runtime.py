@@ -18,7 +18,7 @@ LATEST_ITEMS_THRESHOLD = 60 * 60
 # watts vs. the last logged value.
 _BP_JUMP_WATTS = 500
 
-log = logging.getLogger("ecoflow")
+log = logging.getLogger("deye")
 
 
 class DeyeDeviceRuntime:
@@ -43,7 +43,7 @@ class DeyeDeviceRuntime:
         self._fetch_failing: bool = False
 
     async def run(self):
-        log.info(f"EcoFlow runtime started (device_sn={self.personal.device_sn}, {self.personal.email})")
+        log.info(f"Deye runtime started (device_sn={self.personal.device_sn}, {self.personal.email})")
 
         while True:
             try:
@@ -52,9 +52,16 @@ class DeyeDeviceRuntime:
                 await self._watch_svitlo(item)
                 await self._watch_power(item)
 
+            except DeyeAuthError as e:
+                # Already logged with full context inside _fetch_deye_data —
+                # keep this a one-liner so the log isn't dominated by one
+                # traceback per 30-second tick while credentials stay wrong.
+                log.error(
+                    f"Deye watcher {self.personal.device_sn}: {type(e).__name__}: {e}"
+                )
             except Exception as e:
                 log.error(
-                    f"EcoFlow watcher {self.personal.device_sn}: {type(e).__name__}: {e}",
+                    f"Deye watcher {self.personal.device_sn}: {type(e).__name__}: {e}",
                     exc_info=True,
                 )
 
@@ -97,7 +104,24 @@ class DeyeDeviceRuntime:
             try:
                 data = await self.client.get_device_info()
             except DeyeAuthError:
-                data = await self.client.get_device_info()
+                try:
+                    data = await self.client.get_device_info()
+                except DeyeAuthError as retry_err:
+                    # Fresh tokens were just minted (see the "access token
+                    # rotated" line above) and /device/history still returned
+                    # "auth invalid token". That means the problem is not
+                    # staleness — it's the credentials themselves or the
+                    # device_sn / app_id pairing. Flag it loudly; this is the
+                    # single most useful line in the log for this failure mode.
+                    log.error(
+                        f"Deye {self.personal.device_sn}: retry after token refresh "
+                        f"ALSO rejected by /device/history. This means the new access "
+                        f"token is valid for /account/token but not accepted on "
+                        f"/device/history — most common causes: wrong APP_ID/APP_SECRET, "
+                        f"wrong DEVICE_SN for this account, or password in .env not stored "
+                        f"as lowercase SHA-256 hex. ({type(retry_err).__name__}: {retry_err})"
+                    )
+                    raise
 
             data_list = data.get("dataList", [])
 
@@ -108,20 +132,20 @@ class DeyeDeviceRuntime:
             self._latest_update = now
 
             if self._fetch_failing:
-                log.info(f"EcoFlow {self.personal.device_sn}: cloud connection restored")
+                log.info(f"Deye {self.personal.device_sn}: cloud connection restored")
                 self._fetch_failing = False
 
         except Exception as e:
             if self._cached_deye_data:
                 if not self._fetch_failing:
                     log.warning(
-                        f"EcoFlow {self.personal.device_sn}: fetch failed, "
+                        f"Deye {self.personal.device_sn}: fetch failed, "
                         f"using cache ({type(e).__name__}: {e})"
                     )
                     self._fetch_failing = True
                 else:
                     log.debug(
-                        f"EcoFlow {self.personal.device_sn}: still failing, using cache "
+                        f"Deye {self.personal.device_sn}: still failing, using cache "
                         f"({type(e).__name__}: {e})"
                     )
                 return self._cached_deye_data
