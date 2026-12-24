@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import time
-from typing import List, Optional
+from typing import Optional
 
 from clients.plug_client import PlugClient
 from db import mongodb
@@ -90,24 +90,28 @@ class PlugsService:
     # ---------- public API ----------
 
     async def register_device(self, device_ip):
-        plug = await self.plug_client.get_device_info(device_ip)
+        plug = await self.plug_client.update_device_info(device_ip)
         await mongodb.force_update_plug(plug)
 
-    async def get_and_update_plugs(self) -> List[Plug]:
-        cached_plugs_info = await mongodb.get_plugs()
-        current_plugs_info = []
-        for plug in cached_plugs_info:
-            try:
-                plug = await self.plug_client.get_device_info(plug.ip)
-                self._record_fetch_success(plug.ip, plug.nickname)
-            except Exception as e:
-                self._record_fetch_fail(plug.ip, plug.nickname, e)
-                plug.is_online = False
+    async def force_refresh_plug(self, device_ip: str) -> Plug:
+        """Re-probe one Tapo device and sync just the device-reported fields.
 
-            await mongodb.sync_plug_device_info(plug)
-            current_plugs_info.append(plug)
+        `watcher_enabled` is user-controlled and never touched here. Raises
+        the underlying client exception so the handler can surface it; on
+        failure the DB is still updated to is_online=False so the list view
+        reflects reality on the next render.
+        """
+        try:
+            plug = await self.plug_client.update_device_info(device_ip)
+        except Exception as e:
+            cached = await mongodb.get_plug_by_ip(device_ip)
+            self._record_fetch_fail(device_ip, cached.nickname if cached else device_ip, e)
+            await mongodb.update_is_online_state(device_ip, False)
+            raise
 
-        return current_plugs_info
+        self._record_fetch_success(plug.ip, plug.nickname)
+        await mongodb.sync_plug_device_info(plug)
+        return plug
 
     async def enable_plug(self, device_ip: str, reason: Optional[str] = None):
         plug = await mongodb.get_plug_by_ip(device_ip)
@@ -180,7 +184,7 @@ class PlugsService:
         for plug in plugs:
             if not plug.is_online:
                 try:
-                    plug = await self.plug_client.get_device_info(plug.ip)
+                    plug = await self.plug_client.update_device_info(plug.ip)
                     self._record_fetch_success(plug.ip, plug.nickname)
                 except Exception as e:
                     self._record_fetch_fail(plug.ip, plug.nickname, e)
@@ -211,7 +215,7 @@ class PlugsService:
         updated_plugs: list[Plug] = []
         for plug in plugs:
             try:
-                real_plug = await self.plug_client.get_device_info(plug.ip)
+                real_plug = await self.plug_client.update_device_info(plug.ip)
                 self._record_fetch_success(real_plug.ip, real_plug.nickname)
 
                 if real_plug.device_on != plug.device_on:

@@ -35,7 +35,7 @@ class PlugClient:
         except Exception:
             raise
 
-    async def get_device_info(self, ip: str) -> Plug:
+    async def update_device_info(self, ip: str) -> Plug:
         try:
             device = await self.get_device(ip)
             device_info = await device.get_device_info()

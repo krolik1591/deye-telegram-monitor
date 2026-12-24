@@ -36,7 +36,7 @@ async def main() -> None:
 
     print(f"Probing TAPO P110 at {DEVICE_IP}…")
     try:
-        plug = await client.get_device_info(DEVICE_IP)
+        plug = await client.update_device_info(DEVICE_IP)
     except Exception as e:
         print(f"\n❌ Can't reach TAPO device at {DEVICE_IP}: {e!r}\n")
         print("Checklist:")
