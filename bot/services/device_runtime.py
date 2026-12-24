@@ -79,6 +79,9 @@ class DeyeDeviceRuntime:
             f"soc={item.soc}% → {state}"
         )
 
+        if 185 <= item.grid_voltage or item.grid_voltage >= 250:
+            await self._notify_debug(f"Extreme voltage:\n{text}")
+
         if self._last_charging_from_grid != charging:
             log.info(text)
             await self._notify_debug(text)
