@@ -1,3 +1,5 @@
+import logging
+
 from aiogram import Router, F
 from aiogram.types import Message, CallbackQuery
 
@@ -16,6 +18,7 @@ router.callback_query.filter(FilterHasPlugService())
 
 
 # ---------- list ----------
+log = logging.getLogger("bot")
 
 @router.message(F.text == BTN_PLUGS)
 async def plugs(message: Message):
@@ -42,6 +45,9 @@ async def plug_ip(call: CallbackQuery, master_service: MasterService, ip: str = 
 
     plug = await mongodb.get_plug_by_ip(ip)
     text, kb = plug_settings_menu(plug)
+    if call.message.html_text == text:
+        log.debug("Plug state the same")
+        return
     await call.message.edit_text(text, reply_markup=kb)
 
 
@@ -90,6 +96,5 @@ async def plug_force_update(call: CallbackQuery, master_service: MasterService) 
         await call.answer("✅ Оновлено")
     except Exception as e:
         await call.answer(f"❌ {type(e).__name__}: {e}", show_alert=True)
-    # Redraw either way — on failure the plug will now show as offline, which
-    # is exactly what the operator needs to see.
+
     await plug_ip(call, master_service, ip=ip)
