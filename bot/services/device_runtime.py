@@ -7,18 +7,25 @@ from clients.deye_client import DeyeClient, DeyeAuthError
 from db import mongodb
 from metrics import AllMetric
 from services.event_bus import EventBus
+from services.msg_service import create_message_service
+from settings.dotenv_config import dotenv_config
 from types_.mixin_types import DeyePersonal, DeyeItem, SvitloOnEvent, SvitloOffEvent, PowerAlertEvent, Alerts
 from types_.types import DeyeData
+
+BATTERY_POWER_THRESHOLD = -15
+TOTAL_GRID_POWER_THRESHOLD = 10
 
 REQUEST_INTERVAL = 30
 LATEST_ITEMS_THRESHOLD = 60 * 60
 
-# Logging-only thresholds (never used for control flow): bump a poll from
-# DEBUG to INFO when the sign of battery_power flips or it jumps by this many
-# watts vs. the last logged value.
-_BP_JUMP_WATTS = 500
-
 log = logging.getLogger("deye")
+
+
+def _is_charging_from_grid(item: DeyeItem) -> bool:
+    return (
+            item.battery_power < BATTERY_POWER_THRESHOLD
+            and item.total_grid_power > TOTAL_GRID_POWER_THRESHOLD
+    )
 
 
 class DeyeDeviceRuntime:
@@ -31,15 +38,16 @@ class DeyeDeviceRuntime:
         self.personal = personal
         self.client = client
         self.event_bus = event_bus
+        self.msg = create_message_service()
 
         self._cached_deye_data: list[DeyeData] | None = None
         self._latest_update: int | None = None
 
         self.alerts: list[Alerts] = personal.alerts
 
-        # Logging-only state: last battery_power we actually surfaced at INFO,
-        # so routine polls stay at DEBUG and only real changes bubble up.
-        self._last_logged_bp: int | None = None
+        # Logging-only state: last svitlo-decision state we surfaced at INFO.
+        # Routine polls stay at DEBUG; only transitions bubble up.
+        self._last_charging_from_grid: bool | None = None
         self._fetch_failing: bool = False
 
     async def run(self):
@@ -48,7 +56,7 @@ class DeyeDeviceRuntime:
         while True:
             try:
                 item = await self.get_item()
-                self._log_battery_power(item.battery_power)
+                await self._log_item(item)
                 await self._watch_svitlo(item)
                 await self._watch_power(item)
 
@@ -57,29 +65,32 @@ class DeyeDeviceRuntime:
                 # and let the next poll use the new token.
                 pass
             except Exception as e:
-                log.error(
-                    f"{self.personal.email}: watcher — {type(e).__name__}: {e}",
-                    exc_info=True,
-                )
+                err_text = f"{self.personal.email}: watcher — {type(e).__name__}: {e}"
+                log.error(err_text, exc_info=True)
+                await self._notify_debug(err_text)
 
             await asyncio.sleep(REQUEST_INTERVAL)
 
-    def _log_battery_power(self, bp: int) -> None:
-        prev = self._last_logged_bp
+    async def _log_item(self, item: DeyeItem) -> None:
+        charging = _is_charging_from_grid(item)
+        state = "grid (svitlo ON)" if charging else "battery (svitlo OFF)"
+        text = (
+            f"{self.personal.email}: bp={item.battery_power} W, "
+            f"tgp={item.total_grid_power} W, gv={item.grid_voltage} V, "
+            f"soc={item.soc}% → {state}"
+        )
 
-        if prev is None:
-            log.info(f"{self.personal.email}: battery power {bp} W")
-            self._last_logged_bp = bp
-            return
-
-        sign_flipped = (prev >= 0) != (bp >= 0)
-        big_jump = abs(bp - prev) >= _BP_JUMP_WATTS
-
-        if sign_flipped or big_jump:
-            log.info(f"{self.personal.email}: battery power {bp} W (was {prev})")
-            self._last_logged_bp = bp
+        if self._last_charging_from_grid != charging:
+            log.info(text)
+            await self._notify_debug(text)
+            self._last_charging_from_grid = charging
         else:
-            log.debug(f"{self.personal.email}: battery power {bp} W")
+            log.debug(text)
+
+    async def _notify_debug(self, text: str) -> None:
+        if dotenv_config.debug_chat_id is None:
+            return
+        await self.msg.to_channel(dotenv_config.debug_chat_id, text)
 
     async def get_item(self) -> DeyeItem:
         now = time.time()
@@ -189,10 +200,7 @@ class DeyeDeviceRuntime:
     async def _watch_svitlo(self, item: DeyeItem):
         device_sn = self.personal.device_sn
 
-        is_charging_from_grid = (
-                item.battery_power < -10 and
-                item.total_grid_power > 10
-        )
+        is_charging_from_grid = _is_charging_from_grid(item)
 
         prev_event = await mongodb.get_last_event(device_sn)
         if not prev_event:

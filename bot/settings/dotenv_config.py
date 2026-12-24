@@ -18,6 +18,7 @@ class DotEnvConfig:
 
         self.bot_token = self.get_bot_token()
         self.mongo_connection_string = os.getenv("MONGO_CONNECTION_STRING")
+        self.debug_chat_id = int(val) if (val := os.getenv("DEBUG_CHAT_ID")) else None
 
         self.tapo_username = os.getenv("TAPO_USERNAME")
         self.tapo_password = os.getenv("TAPO_PASSWORD")
