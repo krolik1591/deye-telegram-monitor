@@ -3,6 +3,7 @@ CHARGING_TEMPLATE = """
 
 {source}
 {battery}{time_to_charge}
+
 {grid_voltage}
 
 {schedule}
@@ -17,6 +18,7 @@ DISCHARGING_TEMPLATE = """
 {battery}
 
 {consumption}
+
 {grid_voltage}
 
 {schedule}

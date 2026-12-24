@@ -1,3 +1,5 @@
+from typing import Optional
+
 from types_.mixin_types import ScheduleYasno
 from types_.types import ScheduleRaw, ScheduleSlot
 from utils._time import tz_now, minutes_to_hhmm, normalize_yasno_date
@@ -7,9 +9,11 @@ EMOJI = {
     "NotPlanned": "💡",
 }
 
+
 class SvitloEmoji:
     off = "🔌"
     on = "💡"
+
 
 class SlotTypes:
     off = "Definite"
@@ -17,8 +21,8 @@ class SlotTypes:
 
 
 def get_n_line_schedule(yasno: ScheduleYasno | None, lines: int = 2) -> str:
-    if yasno is None:
-        return "група Ясно не вказана 🤷"
+    err = is_has_yasno_schedule(yasno)
+    if err: return err
 
     schedule = yasno.updates[-1]
     current_slot_idx = _get_current_slot_index(schedule["today"]["slots"])
@@ -30,12 +34,8 @@ def get_n_line_schedule(yasno: ScheduleYasno | None, lines: int = 2) -> str:
 
 
 def get_schedule_text(yasno: ScheduleYasno | None) -> str:
-    if yasno is None:
-        return "Група Ясно не вказана для цього користувача 🤷"
-
-    status = yasno.updates[-1]["today"]["status"]
-    if status == "EmergencyShutdowns":
-        return "❗️Екстрені відключення"
+    err = is_has_yasno_schedule(yasno)
+    if err: return err
 
     current_schedule = yasno.updates[-1]
     today, tomorrow = current_schedule["today"], current_schedule["tomorrow"]
@@ -57,6 +57,15 @@ def get_schedule_text(yasno: ScheduleYasno | None) -> str:
     return (f"{schedule}\n\n"
             f"{yasno_group}\n"
             f"{updated}")
+
+
+def is_has_yasno_schedule(yasno: ScheduleYasno | None) -> Optional[str]:
+    if yasno is None:
+        return "група Yasno не вказана 🤷"
+
+    status = yasno.updates[-1]["today"]["status"]
+    if status == "EmergencyShutdowns":
+        return "❗️Екстрені відключення"
 
 
 def _merge_today_tomorrow(yasno_item: ScheduleRaw) -> list[ScheduleSlot]:
