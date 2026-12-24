@@ -69,7 +69,7 @@ class EventsService:
 
         svitlo_log.info(
             f"POWER LOST — {deye_personal.email} "
-            f"(battery power: {deye_item.battery_power} W, SOC: {deye_item.soc}%)"
+            f"(battery power: {deye_item.battery_power} W, SOC: {deye_item.soc}%, total_grid_power: {deye_item.total_grid_power} W)"
         )
 
         current_yasno = await self._last_yasno_for(deye_personal)
@@ -93,7 +93,8 @@ class EventsService:
 
         svitlo_log.info(
             f"POWER RESTORED — {deye_personal.email} "
-            f"(battery power: {deye_item.battery_power} W, SOC: {deye_item.soc}%)"
+            f"(battery power: {deye_item.battery_power} W, SOC: {deye_item.soc}%, total_grid_power: {deye_item.total_grid_power} W)"
+
         )
 
         current_yasno = await self._last_yasno_for(deye_personal)

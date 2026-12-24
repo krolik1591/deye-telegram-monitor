@@ -11,16 +11,17 @@ import aiohttp
 from clients.deye_client import DeyeClient
 from db import mongodb
 from metrics import AllMetric
+from types_.mixin_types import DeyePersonal
 from utils._time import tz_now
 
-
-USER_ID = 357108179
+USER_IDS = [357108179]
 
 # Put any AllMetric.X here. Add/remove freely.
 METRICS = [
     AllMetric.SOC,
     AllMetric.BatteryPower,
     AllMetric.GridVoltageL1L2,
+    AllMetric.TotalGridPower,
     # AllMetric.GridFrequency,
     # AllMetric.GridCurrentL1L2,
     # AllMetric.ACVoltageRUA,
@@ -61,11 +62,15 @@ def _extract_latest(data, metric):
 
 
 async def main():
-    personal = await mongodb.get_deye_personal_by_user_id(USER_ID)
-    if personal is None:
-        print(f"No DeyePersonal for user_id={USER_ID}")
-        return
+    for user_id in USER_IDS:
+        personal = await mongodb.get_deye_personal_by_user_id(user_id)
+        if personal is None:
+            print(f"No DeyePersonal for user_id={user_id}")
+            return
+        await _main(personal)
 
+
+async def _main(personal: DeyePersonal):
     timeout = aiohttp.ClientTimeout(total=10)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         client = ProbeDeyeClient(personal, session, METRICS)

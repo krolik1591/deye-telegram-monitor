@@ -140,6 +140,8 @@ class DeyeDeviceRuntime:
             soc=self._get_metric(AllMetric.SOC),
             battery_power=self._get_metric(AllMetric.BatteryPower),
             grid_voltage=self._get_metric(AllMetric.GridVoltageL1L2),
+            total_grid_power=self._get_metric(AllMetric.TotalGridPower),
+
             measured_at=self._get_latest_item_ts(),
             average_battery_power=self._get_average_battery_power(),
             deye_data=self._cached_deye_data,
@@ -186,25 +188,27 @@ class DeyeDeviceRuntime:
 
     async def _watch_svitlo(self, item: DeyeItem):
         device_sn = self.personal.device_sn
-        is_charging = item.battery_power < 0
+
+        is_charging_from_grid = (
+                item.battery_power < -10 and
+                item.total_grid_power > 10
+        )
 
         prev_event = await mongodb.get_last_event(device_sn)
         if not prev_event:
-            if is_charging:
+            if is_charging_from_grid:
                 await mongodb.create_light_on(item.soc, device_sn)
             else:
                 await mongodb.create_light_off(item.soc, device_sn)
 
             prev_event = await mongodb.get_last_event(device_sn)
 
-
-
-        if not prev_event.svitlo and is_charging:
+        if not prev_event.svitlo and is_charging_from_grid:
             await self.event_bus.emit(
                 SvitloOnEvent(item=item, prev_event=prev_event)
             )
 
-        if prev_event.svitlo and not is_charging:
+        if prev_event.svitlo and not is_charging_from_grid:
             await self.event_bus.emit(
                 SvitloOffEvent(item=item, prev_event=prev_event)
             )

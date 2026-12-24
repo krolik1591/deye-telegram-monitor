@@ -58,4 +58,5 @@ OBSERVER_METRICS = [
     AllMetric.SOC,
     AllMetric.BatteryPower,
     AllMetric.GridVoltageL1L2,
+    AllMetric.TotalGridPower
 ]

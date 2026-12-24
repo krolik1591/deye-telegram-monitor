@@ -111,6 +111,8 @@ class DeyeItem:
     soc: int
     battery_power: int
     grid_voltage: float
+    total_grid_power: int
+
     measured_at: int
     average_battery_power: int
     deye_data: List[DeyeData]
