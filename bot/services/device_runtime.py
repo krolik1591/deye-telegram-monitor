@@ -8,7 +8,6 @@ from db import mongodb
 from metrics import AllMetric
 from services.event_bus import EventBus
 from services.msg_service import create_message_service
-from settings.dotenv_config import dotenv_config
 from types_.mixin_types import DeyePersonal, DeyeItem, SvitloOnEvent, SvitloOffEvent, PowerAlertEvent, Alerts
 from types_.types import DeyeData
 
@@ -88,9 +87,7 @@ class DeyeDeviceRuntime:
             log.debug(text)
 
     async def _notify_debug(self, text: str) -> None:
-        if dotenv_config.debug_chat_id is None:
-            return
-        await self.msg.to_channel(dotenv_config.debug_chat_id, text)
+        await self.msg.to_debug_chat(text)
 
     async def get_item(self) -> DeyeItem:
         now = time.time()

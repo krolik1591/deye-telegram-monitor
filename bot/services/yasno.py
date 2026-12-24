@@ -34,11 +34,11 @@ class Yasno:
                             f"Yasno watcher group {group}: "
                             f"{type(e).__name__}: {e}"
                         )
-                        await self.msg.to_devs(text)
+                        await self.msg.to_debug_chat(text)
             except Exception as e:
                 text = f"Yasno watcher error: {e}"
                 log.error(f"Yasno watcher: {type(e).__name__}: {e}", exc_info=True)
-                await self.msg.to_devs(text)
+                await self.msg.to_debug_chat(text)
 
             await sleep(self.POLL_INTERVAL)
 

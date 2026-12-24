@@ -13,11 +13,16 @@ log = logging.getLogger("msg")
 class MessageService:
     def __init__(self):
         self.bot = bot_
-        # If the Deye bootstrap env is present (first-boot seed), route dev
-        # notifications to those user_ids; otherwise fall back to const.DEV so
-        # the bot can boot on an already-seeded deployment without the .env
-        # bootstrap block.
+
         self.dev_ids = dotenv_config.deye_basic.user_ids
+        self.debug_chat_id = dotenv_config.debug_chat_id
+
+    async def to_debug_chat(self, message: str):
+        if not self.debug_chat_id:
+            log.error(f"Debug chat not set. Error text: \n{message}")
+            return
+
+        await self.send_msgs([self.debug_chat_id], message)
 
     async def to_devs(self, message: str):
         await self.send_msgs(self.dev_ids, message)
@@ -53,7 +58,7 @@ class MessageService:
         except Exception as e:
             err = f"Can't send schedule to channel {channel_id}: {e}"
             log.error(f"Channel {channel_id}: send schedule failed ({type(e).__name__}: {e})")
-            await self.to_devs(err)
+            await self.to_debug_chat(err)
 
     async def update_schedule(self, channel_id: int, message: str):
         try:
@@ -75,7 +80,7 @@ class MessageService:
         except Exception as e:
             err = f"Can't update schedule in channel {channel_id}: {e}"
             log.error(f"Channel {channel_id}: update schedule failed ({type(e).__name__}: {e})")
-            await self.to_devs(err)
+            await self.to_debug_chat(err)
 
 
 def create_message_service() -> MessageService:
