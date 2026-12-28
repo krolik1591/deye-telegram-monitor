@@ -24,6 +24,7 @@ def _is_charging_from_grid(item: DeyeItem) -> bool:
     return (
             item.battery_power < BATTERY_POWER_THRESHOLD
             and item.total_grid_power > TOTAL_GRID_POWER_THRESHOLD
+            and item.grid_voltage > 30
     )
 
 
