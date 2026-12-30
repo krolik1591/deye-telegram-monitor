@@ -11,7 +11,7 @@ from services.msg_service import create_message_service
 from types_.mixin_types import DeyePersonal, DeyeItem, SvitloOnEvent, SvitloOffEvent, PowerAlertEvent, Alerts
 from types_.types import DeyeData
 
-BATTERY_POWER_THRESHOLD = -15
+BATTERY_POWER_THRESHOLD = -10
 TOTAL_GRID_POWER_THRESHOLD = 10
 
 REQUEST_INTERVAL = 30
@@ -21,10 +21,13 @@ log = logging.getLogger("deye")
 
 
 def _is_charging_from_grid(item: DeyeItem) -> bool:
+    # tgp is a clean separator in the historical data (0 when OFF, >=75 when
+    # ON — zero overlap). bp is a redundancy check against a transient tgp=0
+    # dip. gv is intentionally NOT in the rule: several real-OFF samples
+    # read nominal voltage (223-233 V) during grid cycling.
     return (
-            item.battery_power < BATTERY_POWER_THRESHOLD
-            # and item.total_grid_power > TOTAL_GRID_POWER_THRESHOLD
-            and item.grid_voltage > 30
+            item.total_grid_power > TOTAL_GRID_POWER_THRESHOLD
+            and item.battery_power < BATTERY_POWER_THRESHOLD
     )
 
 
