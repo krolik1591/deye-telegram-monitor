@@ -21,13 +21,9 @@ log = logging.getLogger("deye")
 
 
 def _is_charging_from_grid(item: DeyeItem) -> bool:
-    # tgp is a clean separator in the historical data (0 when OFF, >=75 when
-    # ON — zero overlap). bp is a redundancy check against a transient tgp=0
-    # dip. gv is intentionally NOT in the rule: several real-OFF samples
-    # read nominal voltage (223-233 V) during grid cycling.
     return (
-            item.total_grid_power > TOTAL_GRID_POWER_THRESHOLD
-            and item.battery_power < BATTERY_POWER_THRESHOLD
+            item.grid_voltage > 160
+            # and item.battery_power < BATTERY_POWER_THRESHOLD
     )
 
 
